@@ -314,4 +314,73 @@ test.describe('workspace panels', () => {
     await page.click('#sidebarToggle')
     await expect(app).not.toHaveClass(/sidebar-collapsed/)
   })
+
+  test('a collapsed sidebar is inert and the toggle reports its state', async ({ page }) => {
+    await gotoFresh(page)
+    const toggle = page.locator('#sidebarToggle')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle).toHaveAttribute('aria-controls', 'reviewSidebar')
+
+    await toggle.click()
+
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(toggle).toHaveAttribute('aria-label', 'Expand sidebar')
+    expect(await page.evaluate(() => document.getElementById('reviewSidebar').inert)).toBe(true)
+
+    // The behaviour `inert` exists for: Tab from the toggle must leave the
+    // sidebar, not land on one of its zero-width controls.
+    await toggle.focus()
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => Boolean(document.activeElement.closest('.sidebar')))).toBe(
+      false
+    )
+
+    await toggle.click()
+    expect(await page.evaluate(() => document.getElementById('reviewSidebar').inert)).toBe(false)
+  })
+
+  test('the page-picker shortcut reopens a collapsed sidebar', async ({ page }) => {
+    await gotoFresh(page)
+    await page.click('#sidebarToggle')
+    await page.locator('[data-sticky-action="next"]').focus()
+
+    await page.keyboard.press('/')
+
+    await expect(page.locator('.app')).not.toHaveClass(/sidebar-collapsed/)
+    await expect(page.locator('#pageSelect')).toBeFocused()
+  })
+
+  test('sidebar collapse and open sections survive a reload', async ({ page }) => {
+    await gotoFresh(page)
+    const seoSection = page.locator('details[data-sidebar-section="seo"]')
+    const reviewSection = page.locator('details[data-sidebar-section="review"]')
+    await seoSection.locator('> summary').click()
+    await reviewSection.locator('> summary').click()
+    await page.click('#sidebarToggle')
+
+    await page.reload()
+    await page.waitForSelector('[data-sticky-action="toggle-workspace"]')
+
+    await expect(page.locator('.app')).toHaveClass(/sidebar-collapsed/)
+    await expect(page.locator('#sidebarToggle')).toHaveAttribute('aria-expanded', 'false')
+    expect(await seoSection.evaluate((el) => el.open)).toBe(true)
+    expect(await reviewSection.evaluate((el) => el.open)).toBe(false)
+  })
+
+  test('collapsing the sidebar in the one-column layout leaves no gap above the mockup', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 800 })
+    await gotoFresh(page)
+
+    await page.click('#sidebarToggle')
+
+    // Measured, not asserted from the stylesheet: the defect was a zero-WIDTH
+    // sidebar that kept thousands of pixels of height in the flow.
+    const canvasTop = await page.evaluate(
+      () => document.querySelector('.canvas').getBoundingClientRect().top + window.scrollY
+    )
+    expect(canvasTop).toBeLessThan(10)
+    await expect(page.locator('#mockPage h1')).toBeInViewport()
+  })
 })

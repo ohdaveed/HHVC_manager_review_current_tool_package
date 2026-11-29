@@ -337,6 +337,14 @@ import { hasValidPageData } from '../core/utils.js'
       clearReviewerDecisionError()
     })
 
+    // A review cannot have happened in the future. `max` does not block typing
+    // one, but it greys those days out of the picker and marks the field
+    // :invalid, which is as much as a native date input offers.
+    document.getElementById('reviewDateInput')?.setAttribute('max', window.utils.today())
+    document.getElementById('reviewDateInput')?.addEventListener('input', () => {
+      reviewDateTypedForKey = window.utils.getCurrentKey()
+    })
+
     updateDecisionQuickActions()
   }
 
@@ -372,12 +380,42 @@ import { hasValidPageData } from '../core/utils.js'
     return false
   }
 
+  // The page key whose review date the reviewer typed during this visit to it.
+  // Set by the date field's own `input` event (programmatic setValue() writes
+  // fire none), and compared against the open page, so it expires on
+  // navigation and on reload without anything having to clear it.
+  let reviewDateTypedForKey = null
+
+  /**
+   * Date a new decision today when the date field is only showing the LAST
+   * round's date.
+   *
+   * Opening a reviewed page loads its saved `review_date` into the field, so a
+   * decision changed weeks later was exported under the old date while
+   * `history[]` correctly logged the new one.
+   *
+   * A date the reviewer typed on this visit is left alone — backdating to the
+   * meeting a decision was made in is a real use. That has to be tracked
+   * rather than inferred by comparing the field against the saved record:
+   * autosave persists a typed date on blur, so by the time a chip is clicked
+   * the deliberate date and the stale one are both "equal to what is saved".
+   */
+  function refreshStaleReviewDate() {
+    const input = document.getElementById('reviewDateInput')
+    if (!input) return
+    const { getCurrentKey, today } = window.utils
+    const key = getCurrentKey()
+    if (reviewDateTypedForKey === key) return
+    if (window.reviewState.read().pages?.[key]?.review_date) input.value = today()
+  }
+
   function applyDecisionToCurrentPage(decision) {
     const select = document.getElementById('reviewDecision')
     if (!select || !decision) return
     if (!validateReviewerForDecision(decision)) return false
     if (select.value === decision) return
 
+    refreshStaleReviewDate()
     select.value = decision
     // Reuse the existing persistence path bound to the select's change event.
     select.dispatchEvent(new Event('change', { bubbles: true }))
