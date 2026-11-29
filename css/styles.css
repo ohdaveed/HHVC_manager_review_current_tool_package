@@ -525,6 +525,26 @@ a:focus {
   font-size: var(--ds-text-label);
   color: var(--text-secondary);
 }
+/* Per-field reset for the two search-metadata inputs. A text-style button,
+   not a `.tool-btn`: it is a correction to the field directly above it, and a
+   solid button there would outweigh the field it serves. `[hidden]` is restated
+   because `display: inline-block` below outranks the UA stylesheet's rule --
+   the same trap `.review-workspace[hidden]` documents in css/dashboard.css. */
+.seo-reset {
+  display: inline-block;
+  margin: -0.4rem 0 0.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-primary);
+  font: inherit;
+  font-size: var(--ds-text-label);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.seo-reset[hidden] {
+  display: none;
+}
 .char-count .ok {
   color: var(--sfds-color-green-l4);
   font-weight: 700;
@@ -1950,6 +1970,15 @@ a:focus {
   .sidebar {
     position: relative;
     height: auto;
+  }
+  /* In this one-column layout the sidebar is a full-width row ABOVE the canvas,
+     so the desktop collapse rule (`width: 0`) is the wrong tool: a zero-width
+     block keeps its height, and with every word wrapping to its own line that
+     height measured 3,077px -- collapsing the sidebar pushed the mockup three
+     screens down and left a blank page. Taking it out of flow is what
+     "collapsed" has to mean once there is no column to narrow. */
+  .app.sidebar-collapsed .sidebar {
+    display: none;
   }
   .canvas {
     padding: 1rem;

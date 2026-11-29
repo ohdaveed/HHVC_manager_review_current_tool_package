@@ -351,4 +351,27 @@ test.describe('manager review workflow', () => {
     await expect(page.locator('#tagToggle')).toBeChecked()
     await expect(page.locator('body')).not.toHaveClass(/hide-karl-tags/)
   })
+
+  test('a new decision round is dated today, not with the last round date', async ({ page }) => {
+    await gotoFresh(page)
+    const today = await page.evaluate(() => window.utils.today())
+    await page.fill('#reviewerInput', 'DA')
+    await page.fill('#reviewDateInput', '2026-01-05')
+    await page.locator('#reviewDateInput').blur()
+    await page.click('#decisionQuickActions .decision-chip[data-decision="Approved"]')
+    await settleDebounce(page)
+    // A date typed this session is the reviewer's choice and is kept.
+    expect((await readState(page)).pages.pestsTopic.review_date).toBe('2026-01-05')
+
+    await page.reload()
+    await page.waitForSelector('[data-sticky-action="toggle-workspace"]')
+    await expect(page.locator('#reviewDateInput')).toHaveValue('2026-01-05')
+    await page.click('#decisionQuickActions .decision-chip[data-decision="Blocked"]')
+    await settleDebounce(page)
+
+    const record = (await readState(page)).pages.pestsTopic
+    expect(record.decision).toBe('Blocked')
+    expect(record.review_date).toBe(today)
+    await expect(page.locator('#reviewDateInput')).toHaveValue(today)
+  })
 })

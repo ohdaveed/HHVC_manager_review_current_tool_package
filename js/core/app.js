@@ -6,10 +6,15 @@
 // window.renderPage any more — see navigateTo()'s own comment below.
 
 import { buildPageSelect, initChecklist, showToast } from '../review/ui-controls.js'
-import { currentPageKey, pageData } from './state.js'
+import { pageData } from './state.js'
 import { renderPage, repaintPage } from '../mockup/page-render.js'
 import { resolvePageKey } from './utils.js'
-import { updateSearchPreview } from '../review/editor-panel.js'
+import {
+  applySeoInput,
+  commitSeoField,
+  resetSeoField,
+  updateSearchPreview,
+} from '../review/editor-panel.js'
 
 // Resolves a ?page= URL param to a real page key, following the
 // consolidation alias map for retired keys and falling back to the
@@ -81,18 +86,25 @@ function init() {
       updateSearchPreview()
     })
   }
-  document.getElementById('seoTitleInput').addEventListener('input', (e) => {
-    const page = pageData[currentPageKey]
-    page.seoTitle = e.target.value
-    page.seoTitleEdited = true
-    updateSearchPreview()
-  })
-  document.getElementById('metaDescriptionInput').addEventListener('input', (e) => {
-    const page = pageData[currentPageKey]
-    page.metaDescription = e.target.value
-    page.metaDescriptionEdited = true
-    updateSearchPreview()
-  })
+  // The two search-metadata fields share one wiring. The rules for what a
+  // keystroke, a commit and a reset each mean live in js/review/editor-panel.js;
+  // see applySeoInput() there for why an EMPTY field restores the page's
+  // original value instead of storing ''.
+  //
+  // The `change` listener must be attached here, before
+  // js/review/ux-improvements.js attaches its own: listeners run in
+  // registration order, and that module's `change` handler is the autosave. A
+  // field refilled after the save would persist the blank.
+  const seoFields = [
+    ['seoTitle', 'seoTitleInput', 'seoTitleReset'],
+    ['metaDescription', 'metaDescriptionInput', 'metaDescriptionReset'],
+  ]
+  for (const [prop, inputId, resetId] of seoFields) {
+    const input = document.getElementById(inputId)
+    input.addEventListener('input', (e) => applySeoInput(prop, e.target.value))
+    input.addEventListener('change', () => commitSeoField(prop))
+    document.getElementById(resetId)?.addEventListener('click', () => resetSeoField(prop))
+  }
   // No `hide-karl-tags` sync at init. `#tagToggle` ships unchecked and the
   // mockup ships annotated, which is deliberate: the class is the reviewer's
   // OWN later choice, and css/styles.css hides `.unverified-pill`,

@@ -75,14 +75,105 @@ function showToast(message, type, action) {
     if (el.parentNode) el.remove()
   }, 4000)
 }
-function toggleSidebar() {
+/**
+ * Write one sidebar preference into `state.ui`.
+ *
+ * Callers check for a real change first. Restoring a saved preference sets
+ * the same DOM state the listeners below watch, so an unguarded write would
+ * answer every restore with a redundant save of what was just read.
+ *
+ * `window.reviewState` is optional-chained because it is published by
+ * js/review/review-state-store.js, part of the review layer this core module
+ * must keep working without: no store means the preference simply is not kept.
+ * @param {(ui: object) => void} mutate applies the change to `state.ui`
+ */
+function persistSidebarPref(mutate) {
+  window.reviewState?.update?.((state) => {
+    state.ui = state.ui || {}
+    mutate(state.ui)
+    return state
+  })
+}
+
+/**
+ * Collapse or expand the left sidebar.
+ *
+ * One function sets every signal that has to agree: the layout class, the
+ * toggle's accessible name and `aria-expanded`, and `inert` on the sidebar
+ * itself. `inert` is the load-bearing one. A collapsed sidebar is only
+ * `width: 0; overflow: hidden` in CSS, which hides it from sight and from
+ * nothing else — thirty controls stayed in the tab order and the accessibility
+ * tree, so Tab from the toggle landed on an invisible `<summary>`.
+ *
+ * The glyph is NOT swapped here. css/styles.css already rotates the toggle
+ * 180° under `.sidebar-collapsed`; swapping the character as well rotated the
+ * swapped arrow back, so the collapsed toggle pointed left, away from the
+ * panel it would open.
+ * @param {boolean} collapsed
+ * @param {{persist?: boolean}} [options] persist defaults to true; the restore
+ *   path passes false so it does not save what it just read
+ */
+function setSidebarCollapsed(collapsed, { persist = true } = {}) {
   const app = document.querySelector('.app')
   const btn = document.getElementById('sidebarToggle')
   if (!app || !btn) return
-  app.classList.toggle('sidebar-collapsed')
-  const coll = app.classList.contains('sidebar-collapsed')
-  btn.textContent = coll ? '\u25b6' : '\u25c0'
-  btn.setAttribute('aria-label', coll ? 'Expand sidebar' : 'Collapse sidebar')
+  const next = Boolean(collapsed)
+  app.classList.toggle('sidebar-collapsed', next)
+  btn.setAttribute('aria-label', next ? 'Expand sidebar' : 'Collapse sidebar')
+  btn.setAttribute('aria-expanded', next ? 'false' : 'true')
+  const sidebar = document.querySelector('.sidebar')
+  if (sidebar) sidebar.inert = next
+  if (!persist) return
+  if (window.reviewState?.read?.().ui?.sidebar_collapsed === next) return
+  persistSidebarPref((ui) => {
+    ui.sidebar_collapsed = next
+  })
+}
+function toggleSidebar() {
+  const app = document.querySelector('.app')
+  if (!app) return
+  setSidebarCollapsed(!app.classList.contains('sidebar-collapsed'))
+}
+
+/**
+ * Restore the sidebar's saved layout and start recording changes to it.
+ *
+ * Collapse state and which sections are open used to reset on every load while
+ * the workspace next door remembered both its open state and its tab; a
+ * reviewer who works with Search metadata open had to reopen it per session.
+ * Stored under `state.ui` beside `workspace_open`, so it travels with the
+ * other workspace prefs and never with review content.
+ *
+ * Only `<details>` carrying `data-sidebar-section` take part. Sections mounted
+ * later by other modules (the optional sync settings) have no stable key here
+ * and are left alone rather than keyed by position, which a new section would
+ * silently shift.
+ *
+ * Called from applySavedUiPreferences() in
+ * js/review/ux-improvements-state-sync.js, once `window.reviewState` exists.
+ */
+function initSidebarPrefs() {
+  const ui = window.reviewState?.read?.().ui || {}
+  if (typeof ui.sidebar_collapsed === 'boolean') {
+    setSidebarCollapsed(ui.sidebar_collapsed, { persist: false })
+  }
+  const savedSections =
+    ui.sidebar_sections && typeof ui.sidebar_sections === 'object' ? ui.sidebar_sections : {}
+  document.querySelectorAll('.sidebar details[data-sidebar-section]').forEach((details) => {
+    const name = details.dataset.sidebarSection
+    if (typeof savedSections[name] === 'boolean') details.open = savedSections[name]
+    if (details.dataset.prefBound === 'true') return
+    details.dataset.prefBound = 'true'
+    // `toggle` also fires for the programmatic `open` write above; the
+    // equality check is what keeps that from becoming a save.
+    details.addEventListener('toggle', () => {
+      const stored = window.reviewState?.read?.().ui?.sidebar_sections?.[name]
+      if (stored === details.open) return
+      persistSidebarPref((nextUi) => {
+        nextUi.sidebar_sections = { ...nextUi.sidebar_sections, [name]: details.open }
+      })
+    })
+  })
 }
 // Sidebar scroll position and the per-page checklist toggles below are
 // intentionally kept in sessionStorage rather than window.reviewState
@@ -209,6 +300,12 @@ function applyChecklistState(key) {
 
    Assigning them here preserves both behaviors exactly. */
 window.toggleSidebar = toggleSidebar
+// `setSidebarCollapsed` and `initSidebarPrefs` are called optionally by two of
+// the IIFE layers (keyboard-shortcuts.js expands the sidebar before focusing
+// the picker; ux-improvements-state-sync.js restores the saved layout), for
+// the same degrade-to-silence reason as `showToast` above.
+window.setSidebarCollapsed = setSidebarCollapsed
+window.initSidebarPrefs = initSidebarPrefs
 window.showToast = showToast
 window.buildPageSelect = buildPageSelect
 
@@ -216,8 +313,10 @@ export {
   applyChecklistState,
   buildPageSelect,
   initChecklist,
+  initSidebarPrefs,
   restoreSidebarScroll,
   saveSidebarScroll,
+  setSidebarCollapsed,
   showToast,
   toggleSidebar,
 }

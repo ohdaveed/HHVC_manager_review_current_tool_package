@@ -8,7 +8,6 @@
   const {
     STALE_DAYS,
     getSidebarReviewerName,
-    getSidebarReviewDate,
     updateLocalReviewForPage,
     syncSidebarForKey,
     dispatchReviewFieldChange,
@@ -213,7 +212,10 @@
     if (!keyList.length) return 0
 
     const suggestedOwner = getSidebarReviewerName()
-    const reviewDate = getSidebarReviewDate()
+    // Today, not the sidebar's date field. That field holds the OPEN page's
+    // saved review date, so reading it here dated a bulk action across twenty
+    // other pages by whenever the open one was last reviewed.
+    const reviewDate = window.utils.today()
     const fullState = readLocalState()
     let currentKeySaved = null
     let updatedCount = 0

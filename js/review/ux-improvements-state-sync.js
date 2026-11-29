@@ -642,6 +642,10 @@ import { hasValidPageData } from '../core/utils.js'
       tagToggle.checked = state.ui.show_karl_tags
       document.body.classList.toggle('hide-karl-tags', !tagToggle.checked)
     }
+    // Sidebar collapse state and open sections, kept under the same state.ui.
+    // Optional-chained: js/review/ui-controls.js publishes it, and this layer
+    // degrades to an unrestored sidebar rather than throwing without it.
+    window.initSidebarPrefs?.()
   }
 
   function updateLocalStorageStatus() {
