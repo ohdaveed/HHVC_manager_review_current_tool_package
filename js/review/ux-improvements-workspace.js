@@ -176,6 +176,161 @@ import { hasValidPageData } from '../core/utils.js'
     return workspace
   }
 
+  /* ---------------------------------------------------------------------
+     Resizing the docked panel
+     ---------------------------------------------------------------------
+     The panel's width is the grid's third track, `minmax(340px, 30vw)` by
+     default (css/dashboard.css). A reviewer's own width overrides it through
+     the `--workspace-width` custom property on `.app`, which that rule reads.
+
+     Narrower is always safe. WIDER is where the layout can break: the mockup
+     refuses to shrink past its min-content floor — on purpose, since
+     squeezing it misrepresents the page under review — so a panel dragged too
+     wide slides over it. That is the exact overlap the 1700px breakpoint
+     exists to prevent, so the clamp below is measured from the live layout
+     rather than computed from a remembered floor: apply the width, look for
+     overlap, give it back. */
+  const WORKSPACE_MIN_WIDTH = 340
+  const WORKSPACE_KEY_STEP = 24
+  const DOCKED_MEDIA = '(min-width: 1701px)'
+
+  /** @returns {boolean} true while the panel is open AND in the three-column layout */
+  function isWorkspaceDocked() {
+    const workspace = document.getElementById(WORKSPACE_ID)
+    return Boolean(workspace && !workspace.hidden && window.matchMedia(DOCKED_MEDIA).matches)
+  }
+
+  /**
+   * Apply a panel width, clamped to what the layout can actually hold.
+   * @param {number|null} width CSS pixels, or null for the stylesheet default
+   * @returns {number|null} the width actually applied
+   */
+  function applyWorkspaceWidth(width) {
+    const app = document.querySelector('.app')
+    const workspace = document.getElementById(WORKSPACE_ID)
+    const resizer = document.getElementById('workspaceResizer')
+    if (!app || !workspace) return null
+    if (width === null || !Number.isFinite(width)) {
+      app.style.removeProperty('--workspace-width')
+    } else {
+      // Never wider than the space beside the sidebar: past that the grid
+      // overflows the viewport, the panel's left edge stops tracking its
+      // width, and the overlap measured below stops meaning anything.
+      const sidebarWidth = document.querySelector('.sidebar')?.getBoundingClientRect().width || 0
+      let next = Math.max(
+        WORKSPACE_MIN_WIDTH,
+        Math.min(Math.round(width), Math.floor(window.innerWidth - sidebarWidth))
+      )
+      app.style.setProperty('--workspace-width', `${next}px`)
+      // Only measurable while docked; in the stacked layout the property is
+      // ignored by the grid and there is nothing to overlap.
+      const shell = document.querySelector('.browser-shell')
+      const canvas = document.querySelector('.canvas')
+      if (isWorkspaceDocked() && shell && canvas) {
+        // The mockup keeps the canvas's own right padding as its gutter, so
+        // "overlap" starts where the panel eats into that, not at contact.
+        const gutter = parseFloat(getComputedStyle(canvas).paddingRight) || 0
+        // A few passes rather than one: while the mockup is still above its
+        // floor it shrinks as the panel grows, so one subtraction can
+        // undershoot. It converges as soon as the mockup stops giving way.
+        for (let pass = 0; pass < 4 && next > WORKSPACE_MIN_WIDTH; pass += 1) {
+          const overlap =
+            shell.getBoundingClientRect().right + gutter - workspace.getBoundingClientRect().left
+          if (overlap <= 0.5) break
+          next = Math.max(WORKSPACE_MIN_WIDTH, Math.floor(next - overlap))
+          app.style.setProperty('--workspace-width', `${next}px`)
+        }
+      }
+    }
+    const applied = Math.round(workspace.getBoundingClientRect().width)
+    if (resizer) {
+      resizer.setAttribute('aria-valuemin', String(WORKSPACE_MIN_WIDTH))
+      resizer.setAttribute('aria-valuenow', String(applied))
+      resizer.setAttribute('aria-valuetext', `${applied} pixels wide`)
+    }
+    return width === null ? null : applied
+  }
+
+  /** Save the reviewer's panel width (or its absence) under state.ui. */
+  function persistWorkspaceWidth(width) {
+    window.reviewState.update((state) => {
+      if (width === null) delete state.ui.workspace_width
+      else state.ui.workspace_width = width
+      return state
+    })
+  }
+
+  /**
+   * Wire the splitter on the panel's left edge: drag, arrow keys, and
+   * double-click or Enter to return to the default width.
+   *
+   * The width is persisted on release rather than per pointer move — a drag
+   * is dozens of moves, and each state write re-serialises every review.
+   */
+  function initWorkspaceResizer() {
+    const resizer = document.getElementById('workspaceResizer')
+    if (!resizer || resizer.dataset.bound === 'true') return
+    resizer.dataset.bound = 'true'
+
+    const widthFromPointer = (event) => window.innerWidth - event.clientX
+    let dragging = false
+
+    resizer.addEventListener('pointerdown', (event) => {
+      if (!isWorkspaceDocked()) return
+      dragging = true
+      resizer.setPointerCapture(event.pointerId)
+      // Without this the drag selects mockup text as it crosses the canvas.
+      event.preventDefault()
+    })
+    resizer.addEventListener('pointermove', (event) => {
+      if (dragging) applyWorkspaceWidth(widthFromPointer(event))
+    })
+    const endDrag = (event) => {
+      if (!dragging) return
+      dragging = false
+      persistWorkspaceWidth(applyWorkspaceWidth(widthFromPointer(event)))
+    }
+    resizer.addEventListener('pointerup', endDrag)
+    resizer.addEventListener('pointercancel', endDrag)
+
+    resizer.addEventListener('dblclick', () => {
+      applyWorkspaceWidth(null)
+      persistWorkspaceWidth(null)
+    })
+
+    resizer.addEventListener('keydown', (event) => {
+      if (!isWorkspaceDocked()) return
+      const current = document.getElementById(WORKSPACE_ID).getBoundingClientRect().width
+      let next
+      // The panel is on the right, so its left edge moving LEFT makes it wider.
+      if (event.key === 'ArrowLeft') next = current + WORKSPACE_KEY_STEP
+      else if (event.key === 'ArrowRight') next = current - WORKSPACE_KEY_STEP
+      else if (event.key === 'Home') next = WORKSPACE_MIN_WIDTH
+      else if (event.key === 'End') next = window.innerWidth
+      else if (event.key === 'Enter') next = null
+      else return
+      event.preventDefault()
+      // The arrow keys are also the global previous/next-page shortcuts, and
+      // js/review/keyboard-shortcuts.js listens on `document` for anything
+      // inside the workspace. Left to bubble, every nudge of the splitter
+      // also turned the page — and the render dropped focus off the splitter,
+      // so the second press did nothing at all.
+      event.stopPropagation()
+      persistWorkspaceWidth(applyWorkspaceWidth(next))
+    })
+
+    // A saved width was clamped against the viewport it was set in. Re-clamp
+    // when the window changes, or a width chosen on a wide monitor overlaps
+    // the mockup on a narrower one.
+    window.addEventListener('resize', restoreWorkspaceWidth)
+  }
+
+  /** Re-apply the saved width, if any, against the current layout. */
+  function restoreWorkspaceWidth() {
+    const saved = window.reviewState.read().ui.workspace_width
+    applyWorkspaceWidth(typeof saved === 'number' ? saved : null)
+  }
+
   function setWorkspaceOpen(isOpen) {
     const workspace = applyWorkspaceVisibility(isOpen)
     if (!workspace) return
@@ -185,6 +340,9 @@ import { hasValidPageData } from '../core/utils.js'
       if (isOpen && !state.ui.workspace_tab) state.ui.workspace_tab = 'overview'
       return state
     })
+    // The clamp can only measure a visible panel, so a saved width is applied
+    // each time the panel opens rather than once at startup.
+    if (isOpen) restoreWorkspaceWidth()
 
     if (isOpen) {
       const state = window.reviewState.read()
@@ -306,6 +464,7 @@ import { hasValidPageData } from '../core/utils.js'
 
     const stickyBar = document.getElementById(STICKY_BAR_ID)
     stickyBar?.addEventListener('click', handleStickyBarClick)
+    initWorkspaceResizer()
 
     const state = window.reviewState.read()
     setWorkspaceOpen(Boolean(state.ui.workspace_open))
@@ -320,6 +479,7 @@ import { hasValidPageData } from '../core/utils.js'
       const isActive = button.getAttribute('data-decision') === current
       button.setAttribute('aria-pressed', isActive ? 'true' : 'false')
     })
+    updateDecisionReasonPrompt()
   }
 
   function initDecisionQuickActions() {
@@ -380,6 +540,114 @@ import { hasValidPageData } from '../core/utils.js'
     return false
   }
 
+  /* The two decisions that send a page back. Each is an instruction to
+     someone else, so each needs to say what to do — a Blocked page with empty
+     notes tells the author nothing but that they are stuck. */
+  const REASON_EXPECTED_DECISIONS = new Set(['Revise and resubmit', 'Blocked'])
+
+  /**
+   * Whether the open page's decision is one that should carry a reason and
+   * currently carries none. Either free-text field counts: a blocker written
+   * under "Risks or blockers" is a reason.
+   * @returns {boolean}
+   */
+  function isDecisionReasonMissing() {
+    if (!REASON_EXPECTED_DECISIONS.has(getValue('reviewDecision'))) return false
+    return !getValue('reviewNotes').trim() && !getValue('reviewRisks').trim()
+  }
+
+  /**
+   * Show or clear the "add a reason" prompt under Decision notes.
+   *
+   * A prompt, deliberately not a gate like the reviewer-name check. A name is
+   * typed once and stays; a reason is written AFTER the decision it explains,
+   * so refusing the chip until notes exist would force reviewers to work
+   * backwards — and would break the queue's bulk actions and the `b`/`r`
+   * shortcuts, which set these decisions with no notes field in reach. So the
+   * decision is recorded, and the gap stays visible until it is filled,
+   * including when the page is reopened later.
+   *
+   * Runs on every refreshUx(), so text is only written when it changes: a
+   * role="status" region re-announces on each write.
+   */
+  function updateDecisionReasonPrompt() {
+    const prompt = document.getElementById('reviewReasonPrompt')
+    const notes = document.getElementById('reviewNotes')
+    if (!prompt || !notes) return
+    const missing = isDecisionReasonMissing()
+    const text = missing
+      ? `"${getValue('reviewDecision')}" needs a reason. Say what has to change, here or under Risks or blockers.`
+      : ''
+    if (prompt.textContent !== text) prompt.textContent = text
+    prompt.hidden = !missing
+    if (missing) notes.setAttribute('aria-invalid', 'true')
+    else notes.removeAttribute('aria-invalid')
+  }
+
+  /** How a history entry's `updated_by` tag reads to a reviewer. */
+  const HISTORY_SOURCE_LABELS = {
+    decision: 'sidebar',
+    action: 'review queue',
+    import: 'import',
+    sync: 'sync',
+    undo: 'undo',
+    local: 'this browser',
+  }
+
+  /**
+   * Render the open page's review history into the sidebar.
+   *
+   * Read-only by construction: `history[]` is append-only and
+   * js/review/review-merge.js is the only thing that ever writes an entry.
+   * This lists what is there, newest first, and offers no control that could
+   * change it.
+   *
+   * Only the list is rebuilt, never the `<details>` around it, so a reviewer
+   * who has it open keeps it open across the refreshes every keystroke
+   * triggers. The rebuild itself is skipped when nothing changed, for the
+   * same reason.
+   * @param {string} [pageKey] defaults to the open page; see renderStickyBar()
+   *   for why callers pass it during startup
+   */
+  function renderReviewHistory(pageKey) {
+    const details = document.getElementById('reviewHistory')
+    const list = document.getElementById('reviewHistoryList')
+    const summary = document.getElementById('reviewHistorySummary')
+    if (!details || !list || !summary) return
+    const key = pageKey || window.utils.getCurrentKey()
+    const history = window.reviewState.read().pages?.[key]?.history
+    const rounds = Array.isArray(history) ? history : []
+    details.hidden = rounds.length === 0
+    const signature = `${key}:${rounds.length}:${rounds.at(-1)?.timestamp || ''}`
+    if (list.dataset.signature === signature) return
+    list.dataset.signature = signature
+    summary.textContent = `Review history (${rounds.length} round${rounds.length === 1 ? '' : 's'})`
+    list.innerHTML = [...rounds]
+      .reverse()
+      .map((round) => {
+        const when = new Date(round.timestamp)
+        const whenLabel = Number.isNaN(when.getTime())
+          ? ''
+          : when.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+        const source = HISTORY_SOURCE_LABELS[round.updated_by] || round.updated_by || ''
+        const byline = [round.reviewer, source && `via ${source}`].filter(Boolean).join(', ')
+        return `
+          <li class="review-history-round">
+            <span class="review-history-decision">${escapeHtml(round.decision || '')}</span>
+            <span class="review-history-meta">${escapeHtml(whenLabel)}${
+              byline ? ` \u00b7 ${escapeHtml(byline)}` : ''
+            }</span>
+            ${round.notes ? `<p class="review-history-notes">${escapeHtml(round.notes)}</p>` : ''}
+            ${
+              round.risks_or_blockers
+                ? `<p class="review-history-notes">Risks: ${escapeHtml(round.risks_or_blockers)}</p>`
+                : ''
+            }
+          </li>`
+      })
+      .join('')
+  }
+
   // The page key whose review date the reviewer typed during this visit to it.
   // Set by the date field's own `input` event (programmatic setValue() writes
   // fire none), and compared against the open page, so it expires on
@@ -419,6 +687,9 @@ import { hasValidPageData } from '../core/utils.js'
     select.value = decision
     // Reuse the existing persistence path bound to the select's change event.
     select.dispatchEvent(new Event('change', { bubbles: true }))
+    // Put the cursor where the reason goes. After the dispatch, so the prompt
+    // the refresh just rendered is what a screen reader meets on arrival.
+    if (isDecisionReasonMissing()) document.getElementById('reviewNotes')?.focus()
     if (typeof window.showToast === 'function') {
       const tone = decision === 'Blocked' || decision === 'Revise and resubmit' ? 'warn' : 'success'
       const nextKey = window.reviewQueue?.getNextNeedsReviewKey?.()
@@ -442,6 +713,7 @@ import { hasValidPageData } from '../core/utils.js'
   window.ReviewUx = window.ReviewUx || {}
   window.ReviewUx.workspace = {
     renderStickyBar,
+    renderReviewHistory,
     setWorkspaceTab,
     setWorkspaceOpen,
     toggleWorkspace,

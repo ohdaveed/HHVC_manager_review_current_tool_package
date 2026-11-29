@@ -495,6 +495,16 @@
     if (!window.pageRegistry) return
     document.addEventListener('click', handleClick)
     document.addEventListener('submit', handleSubmit)
+    // Escape closes the add-page form, as its Cancel button does. Scoped to
+    // the form host so it cannot swallow an Escape meant for anything else,
+    // and focus goes back to the button that opened the form — closing empties
+    // the host, which would otherwise drop focus onto <body>.
+    document.getElementById(SIDEBAR_FORM_ID)?.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      setFormOpen(false)
+      document.getElementById('addPageButton')?.focus()
+    })
 
     /* refreshUx() dispatches this after every render, so it is how the delete
        button learns which page is open, and how the Help list learns that a

@@ -469,8 +469,19 @@ import { hasValidPageData } from '../core/utils.js'
     }
 
     if (saved.url_slug) {
-      setValue('urlInput', saved.url_slug)
-      setText('browserUrl', `https://${saved.url_slug}`)
+      // Onto the page object first, so the next render of this page shows it.
+      // Every record carries a url_slug — untouched pages store the authored
+      // one — so only a value that DIFFERS is an edit worth mirroring.
+      if (saved.url_slug !== page.slug) page.proposedSlug = saved.url_slug
+      else delete page.proposedSlug
+      // The DOM half is for the open page only. This function also runs for
+      // every saved page at startup (hydrateAllPageTextFromSavedState), and
+      // unguarded it left the address bar and the URL field showing whichever
+      // page's slug happened to be iterated last.
+      if (page === DATA.pages[getCurrentKey()]) {
+        setValue('urlInput', saved.url_slug)
+        setText('browserUrl', `https://${saved.url_slug}`)
+      }
     }
 
     if (typeof window.updateSearchPreview === 'function') window.updateSearchPreview()

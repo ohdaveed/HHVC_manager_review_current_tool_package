@@ -15,13 +15,13 @@
  * values and writes them under the OUTGOING page's key. That is silent
  * review-data loss, and this repo has fixed it once before.
  *
- * Two, not three: applyPageContent() also assigns `#urlInput`, and
- * collectCurrentPageReviewState() reads `url_slug` from it — but that element
- * does not exist in index.html, and every reference to it in js/ is guarded
- * (`if (urlInput)`), so getValue() returns '' and `url_slug` falls through to
- * `page.slug`. It is a vestigial third case rather than a live one. Do not
- * "restore" the element without revisiting this path: adding it back turns
- * that fallback off and makes `url_slug` corrupt the same way.
+ * There is a third: applyPageContent() also assigns `#urlInput`, and
+ * collectCurrentPageReviewState() reads `url_slug` from it. That input was
+ * absent from index.html for a long time, which made this a vestigial case;
+ * it is live now. tests/e2e/editor-panel.spec.js covers it, including the
+ * flush across a page switch, and the reviewer's value is additionally
+ * mirrored onto the page object as `proposedSlug` so a re-render of the SAME
+ * page cannot replace it with the authored slug either.
  *
  * js/review/ux-improvements.js is a self-mounting IIFE with no exports, so
  * there is no unit seam to drive this through — the timing, the render and the

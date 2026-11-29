@@ -1240,7 +1240,7 @@ All reviewer state (decisions, notes, edited SEO fields, workspace UI prefs) is
 saved client-side under the versioned key `hhvcManagerReviewState:v1`. Bump the
 version suffix if the persisted shape changes incompatibly. Workspace UI prefs
 (`workspace_open`, `workspace_tab`, `last_page_key`, `show_karl_tags`,
-`sidebar_collapsed`, `sidebar_sections`) live under
+`sidebar_collapsed`, `sidebar_sections`, `workspace_width`) live under
 `state.ui` in the same blob. This localStorage layer — synchronous
 `window.reviewState.read()/write()/update()` — is the tool's always-available
 core and is unaffected by whether the optional sync backend below is ever used.

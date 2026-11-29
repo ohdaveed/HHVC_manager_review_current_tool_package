@@ -1690,9 +1690,17 @@ function applyPageContent(key) {
   if (!page) return
   saveSidebarScroll()
   setCurrentPageKey(key)
-  document.getElementById('browserUrl').textContent = 'https://' + page.slug
+  // `proposedSlug` is the reviewer's URL edit, mirrored onto the live page
+  // object by js/review/editor-panel.js the same way an SEO edit is mirrored
+  // onto `page.seoTitle`. It has to live there rather than only in the input:
+  // this function rewrites the input on every render, including the two
+  // hook-less startup repaints, so a value held nowhere else was replaced by
+  // the authored slug and then autosaved over the reviewer's. `page.slug`
+  // itself is never changed.
+  const shownSlug = page.proposedSlug || page.slug
+  document.getElementById('browserUrl').textContent = 'https://' + shownSlug
   const urlInput = document.getElementById('urlInput')
-  if (urlInput) urlInput.value = page.slug
+  if (urlInput) urlInput.value = shownSlug
   document.getElementById('pageSelect').value = key
   const pageHtml = renderPageMain(page)
   document.getElementById('mockPage').innerHTML = `

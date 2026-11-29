@@ -85,9 +85,9 @@ describe('REQUIRED_PAGE_FIELDS', () => {
 
 describe('ALLOWED_PAGE_TYPES', () => {
   // Deliberately NARROWER than the schema, which only enforces min(1). These
-  // are the five the page picker groups by; authored pages also use `Agency`
-  // and `Report`, which land in the Information optgroup. A reviewer choosing
-  // from a <select> should not be able to create that mismatch by accident.
+  // are the five the page picker groups by; authored pages also use `Agency`,
+  // `About us` and `Report`, which the picker labels with optgroups of their
+  // own. This list is what a reviewer may CREATE, not what the picker shows.
   test('lists exactly the five types the page picker groups by', () => {
     expect(ALLOWED_PAGE_TYPES).toEqual([
       'Topic',

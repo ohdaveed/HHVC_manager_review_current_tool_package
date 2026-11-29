@@ -173,11 +173,50 @@
    hidden attribute. minmax() rather than a fixed width so the panel gives room
    back to the mockup on a smaller screen instead of squeezing it. */
 .app.workspace-docked {
-  grid-template-columns: 370px minmax(0, 1fr) minmax(340px, 30vw);
+  grid-template-columns: 370px minmax(0, 1fr) var(--workspace-width, minmax(340px, 30vw));
 }
 
 .app.sidebar-collapsed.workspace-docked {
-  grid-template-columns: 0px minmax(0, 1fr) minmax(340px, 30vw);
+  grid-template-columns: 0px minmax(0, 1fr) var(--workspace-width, minmax(340px, 30vw));
+}
+
+/* The splitter on the docked panel's left edge. `--workspace-width` above is
+   set by js/review/ux-improvements-workspace.js, which clamps it against the
+   live layout so the panel can never be dragged over the mockup.
+
+   The element itself is a zero-height sticky anchor and the grab strip is its
+   pseudo-element. That indirection is what keeps the strip pinned: the panel
+   is its own scroll container, so a plain absolutely-positioned strip would
+   scroll away with the queue. Sticky keeps the anchor at the top of the
+   scrollport, and the strip hangs a full viewport height below it. */
+.workspace-resizer {
+  position: sticky;
+  top: 0;
+  left: 0;
+  flex: 0 0 auto;
+  height: 0;
+  z-index: 5;
+  outline: none;
+}
+
+.workspace-resizer::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 100vh;
+  cursor: col-resize;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+
+/* Hover and keyboard focus share one treatment. The strip is the only visible
+   part of the control, so its fill IS the focus indicator: --brand-primary on
+   --surface-panel is the same pair the tab focus ring uses. */
+.workspace-resizer:hover::before,
+.workspace-resizer:focus-visible::before {
+  background: var(--brand-primary);
 }
 
 /* Below this the three columns stop fitting: the mockup is a fixed-ish page
@@ -245,6 +284,12 @@
     max-height: none;
     border-left: 0;
     border-top: 1px solid var(--border-default);
+  }
+
+  /* Stacked, the panel has no side edge to drag and its width is the
+     column's. Removing the splitter also takes it out of the tab order. */
+  .workspace-resizer {
+    display: none;
   }
 }
 

@@ -52,6 +52,21 @@
         <details class="control-group" data-sidebar-section="page" open>
           <summary class="eyebrow">Page mockup</summary>
           <div class="details-body">
+            <!-- The filter narrows the picker below it; it is not a second
+                 way to navigate. js/review/ui-controls.js matches on title,
+                 page key, page type and decision, so "blocked" lists the
+                 blocked pages. The status line is a polite live region and is
+                 hidden while empty, so it costs no space when nobody is
+                 filtering. -->
+            <label for="pageFilterInput">Filter pages</label>
+            <input
+              id="pageFilterInput"
+              type="search"
+              autocomplete="off"
+              placeholder="Title, type or decision"
+              aria-describedby="pageFilterStatus"
+            />
+            <p class="field-help" id="pageFilterStatus" aria-live="polite" hidden></p>
             <label for="pageSelect">Choose a page mockup</label>
             <select id="pageSelect"></select>
             <!-- Add and delete sit directly under the picker because that is
@@ -93,6 +108,26 @@
         <details class="control-group" data-sidebar-section="seo">
           <summary class="eyebrow">Search metadata</summary>
           <div class="details-body">
+            <!-- The proposed URL. Editing it never changes the page's own
+                 slug: it is saved with the review as `url_slug`, which the
+                 exports and the Karl transcript already read in preference to
+                 the authored one. Every one of those paths existed before this
+                 input did; the field was the missing half. -->
+            <label for="urlInput">Page URL</label>
+            <input
+              id="urlInput"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Page URL"
+              aria-describedby="urlInputHelp"
+            />
+            <p class="field-help" id="urlInputHelp">
+              A proposed address, saved with your review. The mockup's source is not changed.
+            </p>
+            <button type="button" class="seo-reset" id="urlReset" hidden>
+              Reset page URL to original
+            </button>
             <label for="seoTitleInput">SEO Page Title</label>
             <input
               id="seoTitleInput"
@@ -210,13 +245,28 @@
               id="reviewNotes"
               aria-label="Decision notes"
               placeholder="What needs to change before approval?"
+              aria-describedby="reviewReasonPrompt"
             ></textarea>
+            <!-- Shown by js/review/ux-improvements-workspace.js while the page
+                 is Blocked or Revise and resubmit with no reason written down.
+                 role="status", not "alert": the decision IS recorded, and this
+                 is a prompt to finish the thought rather than a refusal. -->
+            <p id="reviewReasonPrompt" class="review-field-error" role="status" hidden></p>
             <label for="reviewRisks">Risks or blockers</label>
             <textarea
               id="reviewRisks"
               aria-label="Risks or blockers"
               placeholder="Legal/source review, policy issue, broken link, unclear scope, etc."
             ></textarea>
+
+            <!-- The page's own audit trail. history[] has been recorded on
+                 every decision since it was added, and was readable only by
+                 exporting JSON. Hidden until the page has at least one round;
+                 collapsed by default because it is reference, not a control. -->
+            <details class="review-history" id="reviewHistory" hidden>
+              <summary id="reviewHistorySummary">Review history</summary>
+              <ol class="review-history-list" id="reviewHistoryList"></ol>
+            </details>
 
             <!-- One export control with a scope, and one import control that
                  takes either format.
@@ -295,6 +345,19 @@
         <div id="toastContainer" class="toast-container" aria-live="polite"></div>
       </main>
       <section id="reviewWorkspace" class="review-workspace" hidden aria-label="Review workspace">
+        <!-- Drag, or focus and use the arrow keys, to resize the docked panel.
+             Only present in the three-column layout; css/dashboard.css hides it
+             where the panel stacks under the mockup and has no edge to drag.
+             A window splitter: focusable role="separator" with a value. -->
+        <div
+          class="workspace-resizer"
+          id="workspaceResizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize review workspace"
+          aria-controls="reviewWorkspace"
+          tabindex="0"
+        ></div>
         <nav class="review-workspace-tabs" id="reviewWorkspaceTabs" role="tablist">
           <button
             type="button"
