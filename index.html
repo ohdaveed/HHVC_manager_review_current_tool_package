@@ -32,11 +32,13 @@
         class="icon-btn sidebar-toggle"
         id="sidebarToggle"
         aria-label="Collapse sidebar"
+        aria-expanded="true"
+        aria-controls="reviewSidebar"
         onclick="window.toggleSidebar?.()"
       >
         ◀
       </button>
-      <aside class="sidebar" aria-label="Mockup controls">
+      <aside class="sidebar" id="reviewSidebar" aria-label="Mockup controls">
         <div class="sidebar-header">
           <div>
             <div class="eyebrow">SFDS rebuild</div>
@@ -47,7 +49,7 @@
           Use this selector to review rebuilt SF.gov page patterns for Environmental Health and
           HHVC.
         </p>
-        <details class="control-group" open>
+        <details class="control-group" data-sidebar-section="page" open>
           <summary class="eyebrow">Page mockup</summary>
           <div class="details-body">
             <label for="pageSelect">Choose a page mockup</label>
@@ -88,21 +90,44 @@
             </p>
           </div>
         </details>
-        <details class="control-group">
+        <details class="control-group" data-sidebar-section="seo">
           <summary class="eyebrow">Search metadata</summary>
           <div class="details-body">
             <label for="seoTitleInput">SEO Page Title</label>
-            <input id="seoTitleInput" type="text" aria-label="SEO Page Title" />
+            <input
+              id="seoTitleInput"
+              type="text"
+              aria-label="SEO Page Title"
+              aria-describedby="seoTitleCount seoTitleStatus"
+            />
+            <!-- The status span is a polite live region so crossing the limit
+                 is announced, not only recoloured. It changes text only when
+                 the verdict flips (OK ↔ Over), so it does not chatter per
+                 keystroke; the count beside it does change per keystroke and
+                 is deliberately NOT live for that reason. -->
             <div class="char-count">
               <span id="seoTitleCount">0 characters</span
-              ><span id="seoTitleStatus">Target: 60 or fewer</span>
+              ><span id="seoTitleStatus" aria-live="polite">Target: 60 or fewer</span>
             </div>
+            <!-- Reset is hidden until the field differs from the page's own
+                 value, so its presence is also the "you edited this" marker.
+                 js/review/editor-panel.js owns the visibility and the click. -->
+            <button type="button" class="seo-reset" id="seoTitleReset" hidden>
+              Reset SEO title to original
+            </button>
             <label for="metaDescriptionInput">Meta Description</label>
-            <textarea id="metaDescriptionInput" aria-label="Meta Description"></textarea>
+            <textarea
+              id="metaDescriptionInput"
+              aria-label="Meta Description"
+              aria-describedby="metaDescriptionCount metaDescriptionStatus"
+            ></textarea>
             <div class="char-count">
               <span id="metaDescriptionCount">0 characters</span
-              ><span id="metaDescriptionStatus">Target: 110 or fewer</span>
+              ><span id="metaDescriptionStatus" aria-live="polite">Target: 110 or fewer</span>
             </div>
+            <button type="button" class="seo-reset" id="metaDescriptionReset" hidden>
+              Reset meta description to original
+            </button>
             <div class="search-preview" aria-label="Search result preview">
               <div id="seoPreviewTitle" class="search-preview-title">Search title preview</div>
               <div id="seoPreviewUrl" class="search-preview-url">
@@ -119,7 +144,7 @@
           </div>
         </details>
 
-        <details class="control-group manager-review" open>
+        <details class="control-group manager-review" data-sidebar-section="review" open>
           <summary class="eyebrow">Manager review</summary>
           <div class="details-body">
             <p class="field-help" data-sidebar-copy-migrate="true">

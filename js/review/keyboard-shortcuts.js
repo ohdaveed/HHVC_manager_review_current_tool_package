@@ -36,7 +36,7 @@ import { hasValidPageData } from '../core/utils.js'
     { keys: ['x'], description: 'Toggle selection for the current page' },
     { keys: ['s'], description: 'Select all visible queue pages' },
     { keys: ['Escape'], description: 'Clear the queue selection' },
-    { keys: ['/'], description: 'Focus the page search box' },
+    { keys: ['/'], description: 'Focus the page picker' },
     { keys: ['q'], description: 'Focus the review queue search box' },
     { keys: ['?'], description: 'Show or hide this shortcut list' },
   ]
@@ -140,6 +140,11 @@ import { hasValidPageData } from '../core/utils.js'
     const input =
       document.getElementById('pageFilterInput') || document.getElementById('pageSelect')
     if (!input) return
+    // A collapsed sidebar is inert, so focus() on anything inside it is a
+    // silent no-op — the shortcut would appear to do nothing. Open it first.
+    if (document.querySelector('.app')?.classList.contains('sidebar-collapsed')) {
+      window.setSidebarCollapsed?.(false)
+    }
     input.focus()
     if (typeof input.select === 'function') input.select()
   }
