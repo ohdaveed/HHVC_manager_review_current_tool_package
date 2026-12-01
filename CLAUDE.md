@@ -1969,17 +1969,14 @@ when a diff hunk is genuinely ambiguous, and say why.
 - **A `commit-msg` hook enforces that pairing**, and it is a PAIRING check
   rather than a blanket one: the trigger is a `Co-Authored-By` line naming
   Claude, so a human's own commit is untouched, and either trailer without the
-  other fails. The rule lives in the TRACKED `.githooks/commit-msg`;
-  `bun run hooks:install` symlinks `.git/hooks/commit-msg` at it, and that is
-  required once per clone because hooks are never committed. **It deliberately
-  does not set `core.hooksPath`** — that setting is already global here,
-  pointing at ggshield, and a repo-local value overrides it outright and
-  silently disables the pre-push secret scan. It is unnecessary anyway, since
-  ggshield's `_dispatch` forwards each hook to
-  `$(git rev-parse --git-dir)/hooks/<name>` whenever that file is executable
-  (which is why the hook's mode bit is part of its contract, and asserted in
-  `tests/commit-msg-hook.test.js` — a non-executable hook is not a broken gate
-  but an absent one, with no error to notice). The known gap, worth stating:
+  other fails. The rule lives in the TRACKED `.githooks/commit-msg`, which
+  `lefthook.yml`'s `commit-msg` job (`session-trailer`) runs; the global
+  `core.hooksPath` dispatcher hands every git hook to `lefthook run`, so there
+  is no per-clone install step, and git ignores `.git/hooks/` while that
+  global path is set. **Do not set a repo-local `core.hooksPath`** — it
+  overrides the global one outright and silently disables the pre-push secret
+  scan. Lefthook executes the file by path, which is why its mode bit is part
+  of its contract, asserted in `tests/commit-msg-hook.test.js`. The known gap, worth stating:
   a commit carrying NEITHER trailer is invisible to it, because nothing in the
   message distinguishes that from a human commit. `--no-verify` bypasses it,
   as it bypasses every hook.

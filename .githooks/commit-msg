@@ -1,18 +1,15 @@
 #!/bin/sh
 # commit-msg — require the `Claude-Session` trailer on AI-assisted commits.
 #
-# WHY THIS FILE IS TRACKED AND .git/hooks IS NOT. Hooks under `.git/hooks` are
-# per-clone and never committed, so a rule written there exists only on the
-# machine that wrote it. This is the real copy; `bun run hooks:install`
-# symlinks `.git/hooks/commit-msg` at it.
+# HOW IT RUNS. `lefthook.yml`'s `commit-msg` job (`session-trailer`) calls
+# this file. The global `core.hooksPath` dispatcher hands every git hook to
+# `lefthook run`, so nothing needs installing per clone, and git ignores
+# `.git/hooks/` entirely while that global path is set. Lefthook executes this
+# path directly, so its executable bit is part of the contract.
 #
-# WHY NOT `core.hooksPath`. That is the usual way to ship tracked hooks, and
-# here it would be a SECURITY REGRESSION: it is already set globally to
-# ggshield's hook directory, and a repo-local value overrides the global one
-# outright, silently disabling the secret scan that runs on pre-push. It is
-# not needed either — ggshield's `_dispatch` forwards every hook to
-# `$(git rev-parse --git-dir)/hooks/<name>` when that file is executable, so
-# a repo-local hook already runs. Leave `core.hooksPath` alone.
+# WHY NOT A REPO-LOCAL `core.hooksPath`. It would be a SECURITY REGRESSION: a
+# repo-local value overrides the global one outright, silently disabling the
+# ggshield secret scan that runs on pre-push. Leave `core.hooksPath` alone.
 #
 # THE RULE IS A PAIRING, NOT A BLANKET REQUIREMENT. AGENTS.md asks
 # AI-assisted commits to carry BOTH `Co-Authored-By` and `Claude-Session`. A
