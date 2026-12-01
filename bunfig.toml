@@ -71,6 +71,5 @@ coveragePathIgnorePatterns = [
   "build_scripts/sync-tracking-sheet.js",
   "build_scripts/push-tracking-sheet.js",
   "build_scripts/copy-workshop-form.js",
-  "build_scripts/install-git-hooks.js",
   "build_scripts/make-demo-review-state.js",
 ]
