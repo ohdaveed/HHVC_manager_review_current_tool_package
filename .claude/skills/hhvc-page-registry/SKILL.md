@@ -138,9 +138,11 @@ surface so each selector is still declared in exactly one file.
 - **`type` is constrained to the five the picker groups by**, which is
   deliberately narrower than `build_scripts/schema.js`'s eight-value
   `z.enum(PAGE_TYPES)` — a narrowing of a closed enum, not of an open string.
-  Authored pages legitimately use `Agency` and `Report` and land in the
-  Information optgroup; a reviewer choosing from a `<select>` should not be able
-  to create that mismatch by accident.
+  Authored pages legitimately use `Agency`, `About us` and `Report`, and the
+  picker gives each an optgroup of its own rather than filing them under
+  Information — that is labelling, and separate from what a reviewer may
+  create, which stays the five so a `<select>` cannot produce a type with no
+  form inventory behind it.
 - **A page key is constrained to `/^[A-Za-z][A-Za-z0-9]*$/` and rejects
   `__proto__`/`prototype`/`constructor`.** The key becomes an object property on
   `window.HHVC_PAGES`, an `<option>` value and a `?page=` parameter.

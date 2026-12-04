@@ -49,11 +49,10 @@ const PROTECTED_PAGE_KEYS = ['pestsTopic']
    eight values, so this list narrows a CLOSED enum rather than an open string —
    the note here used to claim the schema only checked `z.string().min(1)`, which
    made this look like the only constraint rather than the second one. Authored
-   pages legitimately carry the other three (`Agency`, `About us`, `Report`) and
-   simply land in the Information optgroup. A reviewer picking from a <select>
-   should not be able to create that mismatch by accident, so the form is
-   constrained to the five that group correctly — deliberately narrower than the
-   schema, not a restatement of it. Widening this list is safe only as far as
+   pages legitimately carry the other three (`Agency`, `About us`, `Report`), and
+   buildPageSelect() gives each of those an optgroup of its own. That is about
+   how an authored page is LABELLED; what a reviewer may CREATE stays these
+   five — deliberately narrower than the schema, not a restatement of it. Widening this list is safe only as far as
    PAGE_TYPES; past that the schema rejects the page outright. */
 const ALLOWED_PAGE_TYPES = [
   'Topic',

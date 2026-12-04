@@ -5,15 +5,17 @@
 // onAfterRender() registry rather than wrapping renderPage. No module wraps
 // window.renderPage any more — see navigateTo()'s own comment below.
 
-import { buildPageSelect, initChecklist, showToast } from '../review/ui-controls.js'
+import { buildPageSelect, initChecklist, initPageFilter, showToast } from '../review/ui-controls.js'
 import { pageData } from './state.js'
 import { renderPage, repaintPage } from '../mockup/page-render.js'
 import { resolvePageKey } from './utils.js'
 import {
   applySeoInput,
+  applyUrlInput,
   commitSeoField,
+  commitUrlField,
   resetSeoField,
-  updateSearchPreview,
+  resetUrlField,
 } from '../review/editor-panel.js'
 
 // Resolves a ?page= URL param to a real page key, following the
@@ -77,14 +79,16 @@ function resolveInitialPageKey(key) {
 
 function init() {
   buildPageSelect()
+  initPageFilter()
   const select = document.getElementById('pageSelect')
   select.addEventListener('change', (e) => navigateTo(e.target.value))
+  // Same three events as the SEO fields below, and the same ordering rule:
+  // the `change` refill has to be registered before the autosave's `change`.
   const urlInput = document.getElementById('urlInput')
   if (urlInput) {
-    urlInput.addEventListener('input', (e) => {
-      document.getElementById('browserUrl').textContent = 'https://' + e.target.value
-      updateSearchPreview()
-    })
+    urlInput.addEventListener('input', (e) => applyUrlInput(e.target.value))
+    urlInput.addEventListener('change', commitUrlField)
+    document.getElementById('urlReset')?.addEventListener('click', resetUrlField)
   }
   // The two search-metadata fields share one wiring. The rules for what a
   // keystroke, a commit and a reset each mean live in js/review/editor-panel.js;

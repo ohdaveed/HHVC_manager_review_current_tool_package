@@ -129,6 +129,52 @@ function resetSeoField(prop) {
 }
 
 /**
+ * Apply one keystroke of the Page URL field: mirror it into the mockup's
+ * address bar and the search preview.
+ *
+ * Unlike the two SEO fields this never touches the page object. A proposed
+ * URL is review data (`url_slug` on the record), read by the exports and the
+ * Karl transcript in preference to the authored slug; `page.slug` stays what
+ * the source says so "original" always has something to mean. An empty field
+ * shows the authored slug, for the same reason an empty SEO title does not
+ * mean a blank one.
+ * @param {string} value the input's current value
+ */
+function applyUrlInput(value) {
+  const page = pageData[currentPageKey]
+  if (!page) return
+  const proposed = String(value).trim()
+  // Mirrored onto the live page so a re-render shows it; see applyPageContent()
+  // in js/mockup/page-render.js for what was lost when it was not.
+  if (proposed && proposed !== page.slug) page.proposedSlug = proposed
+  else delete page.proposedSlug
+  setText('browserUrl', 'https://' + (proposed || page.slug))
+  updateSearchPreview()
+}
+
+/** On commit, refill an emptied Page URL field with the authored slug. */
+function commitUrlField() {
+  const page = pageData[currentPageKey]
+  if (!page || getValue('urlInput').trim() !== '') return
+  setValue('urlInput', page.slug)
+  applyUrlInput(page.slug)
+}
+
+/**
+ * Reset the Page URL to the authored slug, through the same `change`-event
+ * persistence door resetSeoField() uses.
+ */
+function resetUrlField() {
+  const page = pageData[currentPageKey]
+  const input = document.getElementById('urlInput')
+  if (!page || !input) return
+  input.value = page.slug
+  applyUrlInput(page.slug)
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+  input.focus()
+}
+
+/**
  * Show each field's reset control only while the field differs from its
  * baseline. The control doubles as the "edited" marker — its presence is the
  * only on-screen sign that a value is the reviewer's rather than the page's.
@@ -140,13 +186,18 @@ function updateSeoResetControls() {
     const value = getValue(field.inputId)
     button.hidden = value.trim() === '' || value === seoBaseline(prop)
   }
+  const urlReset = document.getElementById('urlReset')
+  if (urlReset) {
+    const value = getValue('urlInput')
+    urlReset.hidden = value.trim() === '' || value === pageData[currentPageKey]?.slug
+  }
 }
 function updateSearchPreview() {
   const page = pageData[currentPageKey]
   if (!page) return
   const seoTitle = getValue('seoTitleInput') || defaultSeoTitle(page)
   const metaDescription = getValue('metaDescriptionInput') || defaultMetaDescription(page)
-  const slug = getValue('urlInput') || page.slug
+  const slug = getValue('urlInput').trim() || page.slug
   setText('seoPreviewTitle', seoTitle)
   setText('seoPreviewUrl', 'https://' + slug)
   setText('seoPreviewDescription', metaDescription)
@@ -192,8 +243,11 @@ window.updateSearchPreview = updateSearchPreview
 
 export {
   applySeoInput,
+  applyUrlInput,
   commitSeoField,
+  commitUrlField,
   resetSeoField,
+  resetUrlField,
   seoBaseline,
   syncEditorFields,
   updateReadingTarget,

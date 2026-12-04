@@ -1743,9 +1743,11 @@ surface so each selector is still declared in exactly one file.
 - **`type` is constrained to the five the picker groups by**, which is
   deliberately narrower than `build_scripts/schema.js`'s eight-value
   `z.enum(PAGE_TYPES)` — a narrowing of a closed enum, not of an open string.
-  Authored pages legitimately use `Agency` and `Report` and land in the
-  Information optgroup; a reviewer choosing from a `<select>` should not be able
-  to create that mismatch by accident.
+  Authored pages legitimately use `Agency`, `About us` and `Report`, and the
+  picker gives each an optgroup of its own rather than filing them under
+  Information — that is labelling, and separate from what a reviewer may
+  create, which stays the five so a `<select>` cannot produce a type with no
+  form inventory behind it.
 - **A page key is constrained to `/^[A-Za-z][A-Za-z0-9]*$/` and rejects
   `__proto__`/`prototype`/`constructor`.** The key becomes an object property on
   `window.HHVC_PAGES`, an `<option>` value and a `?page=` parameter.
@@ -2026,7 +2028,7 @@ All reviewer state (decisions, notes, edited SEO fields, workspace UI prefs) is
 saved client-side under the versioned key `hhvcManagerReviewState:v1`. Bump the
 version suffix if the persisted shape changes incompatibly. Workspace UI prefs
 (`workspace_open`, `workspace_tab`, `last_page_key`, `show_karl_tags`,
-`sidebar_collapsed`, `sidebar_sections`) live under
+`sidebar_collapsed`, `sidebar_sections`, `workspace_width`) live under
 `state.ui` in the same blob. This localStorage layer — synchronous
 `window.reviewState.read()/write()/update()` — is the tool's always-available
 core and is unaffected by whether the optional sync backend below is ever used.

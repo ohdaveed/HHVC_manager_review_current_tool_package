@@ -1,5 +1,11 @@
 const { test, expect } = require('@playwright/test')
-const { gotoFresh, selectPage, recordToasts, readRecordedToasts } = require('./helpers')
+const {
+  gotoFresh,
+  selectPage,
+  recordToasts,
+  readRecordedToasts,
+  focusMockPage,
+} = require('./helpers')
 
 const PAGE_KEYS = [
   'pestsTopic',
@@ -140,5 +146,73 @@ test.describe('page navigation', () => {
       const response = await request.get(url)
       expect(response.status(), `${url} should be served by the built bundle`).toBe(200)
     }
+  })
+
+  test('the picker files every page under an optgroup naming its own type', async ({ page }) => {
+    await gotoFresh(page)
+    const mismatches = await page.evaluate(() =>
+      [...document.querySelectorAll('#pageSelect option')]
+        .map((option) => ({
+          key: option.value,
+          group: option.parentElement.label,
+          type: window.HHVC_PAGES[option.value].type,
+        }))
+        .filter(({ group, type }) => group !== `${type} pages`)
+    )
+    expect(mismatches).toEqual([])
+  })
+
+  test('the page filter narrows the picker and Enter opens the first match', async ({ page }) => {
+    await gotoFresh(page)
+    const total = await page.locator('#pageSelect option').count()
+    // Derived rather than named: any page other than the open one will do.
+    const target = await page.evaluate(() => {
+      const key = Object.keys(window.HHVC_PAGES).find((k) => k !== 'pestsTopic')
+      return { key, title: window.HHVC_PAGES[key].title }
+    })
+
+    // Shortcuts only fire from the mockup, the toolbar or the workspace.
+    await focusMockPage(page)
+    await page.keyboard.press('/')
+    await expect(page.locator('#pageFilterInput')).toBeFocused()
+    await page.keyboard.type(target.key)
+
+    const visible = await page.evaluate(() =>
+      [...document.querySelectorAll('#pageSelect option')]
+        .filter((o) => !o.hidden)
+        .map((o) => o.value)
+    )
+    // The open page stays listed whether or not it matches: #pageSelect.value
+    // is how the tool knows which page is open.
+    expect(visible).toContain('pestsTopic')
+    expect(visible).toContain(target.key)
+    expect(visible.length).toBeLessThan(total)
+    await expect(page.locator('#pageFilterStatus')).toContainText(`of ${total} pages match`)
+
+    await page.keyboard.press('Enter')
+
+    await expect(page.locator('#mockPage h1')).toHaveText(target.title)
+    await expect(page.locator('#pageSelect')).toHaveValue(target.key)
+    await expect(page.locator('#pageFilterInput')).toHaveValue('')
+    expect(await page.locator('#pageSelect option[hidden]').count()).toBe(0)
+  })
+
+  test('the picker labels a decided page and the filter finds it by decision', async ({ page }) => {
+    await gotoFresh(page)
+    await page.fill('#reviewerInput', 'DA')
+    await page.click('#decisionQuickActions [data-decision="Approved"]')
+
+    const open = page.locator('#pageSelect option[value="pestsTopic"]')
+    await expect(open).toHaveText(/ — Approved$/)
+    // An undecided page carries no suffix at all.
+    await expect(page.locator('#pageSelect option[value="payFee"]')).not.toHaveText(/ — /)
+
+    await page.fill('#pageFilterInput', 'approved')
+    const matching = await page.evaluate(() =>
+      [...document.querySelectorAll('#pageSelect option')]
+        .filter((o) => !o.hidden)
+        .map((o) => o.value)
+    )
+    expect(matching).toEqual(['pestsTopic'])
   })
 })

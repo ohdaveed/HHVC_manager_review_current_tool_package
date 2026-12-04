@@ -347,7 +347,7 @@ test.describe('workspace panels', () => {
     await page.keyboard.press('/')
 
     await expect(page.locator('.app')).not.toHaveClass(/sidebar-collapsed/)
-    await expect(page.locator('#pageSelect')).toBeFocused()
+    await expect(page.locator('#pageFilterInput')).toBeFocused()
   })
 
   test('sidebar collapse and open sections survive a reload', async ({ page }) => {
@@ -382,5 +382,78 @@ test.describe('workspace panels', () => {
     )
     expect(canvasTop).toBeLessThan(10)
     await expect(page.locator('#mockPage h1')).toBeInViewport()
+  })
+
+  test.describe('resizing the docked workspace', () => {
+    const DOCKED = { width: 1920, height: 1000 }
+    const panelWidth = (page) =>
+      page.evaluate(() => document.getElementById('reviewWorkspace').getBoundingClientRect().width)
+    // Positive when the panel has eaten into the mockup's gutter.
+    const overlap = (page) =>
+      page.evaluate(() => {
+        const shell = document.querySelector('.browser-shell').getBoundingClientRect()
+        const gutter = parseFloat(getComputedStyle(document.querySelector('.canvas')).paddingRight)
+        return (
+          shell.right +
+          gutter -
+          document.getElementById('reviewWorkspace').getBoundingClientRect().left
+        )
+      })
+
+    test('arrow keys resize it without turning the page, and the width persists', async ({
+      page,
+    }) => {
+      await page.setViewportSize(DOCKED)
+      await gotoFresh(page)
+      await openWorkspaceTab(page, 'overview')
+      const before = await panelWidth(page)
+
+      await page.focus('#workspaceResizer')
+      // ArrowRight is also the global next-page shortcut; three presses must
+      // move the splitter three steps and leave the page where it was.
+      for (let press = 0; press < 3; press += 1) await page.keyboard.press('ArrowRight')
+
+      const after = await panelWidth(page)
+      expect(after).toBeLessThan(before)
+      await expect(page.locator('#workspaceResizer')).toBeFocused()
+      await expect(page.locator('#pageSelect')).toHaveValue('pestsTopic')
+      await expect(page.locator('#workspaceResizer')).toHaveAttribute(
+        'aria-valuenow',
+        String(Math.round(after))
+      )
+
+      await page.reload()
+      await page.waitForSelector('[data-sticky-action="toggle-workspace"]')
+      await expect.poll(() => panelWidth(page)).toBe(after)
+
+      // Enter returns to the stylesheet default.
+      await page.focus('#workspaceResizer')
+      await page.keyboard.press('Enter')
+      expect(await panelWidth(page)).toBe(before)
+    })
+
+    test('it cannot be widened over the mockup', async ({ page }) => {
+      await page.setViewportSize(DOCKED)
+      await gotoFresh(page)
+      await openWorkspaceTab(page, 'overview')
+      const before = await panelWidth(page)
+
+      await page.focus('#workspaceResizer')
+      await page.keyboard.press('End')
+
+      // It grew, and stopped at the mockup's gutter rather than crossing it.
+      expect(await panelWidth(page)).toBeGreaterThan(before)
+      expect(await overlap(page)).toBeLessThanOrEqual(0.5)
+
+      // A width saved on a wide window is re-clamped when the window shrinks.
+      await page.setViewportSize({ width: 1720, height: 1000 })
+      await expect.poll(() => overlap(page)).toBeLessThanOrEqual(0.5)
+    })
+
+    test('the splitter is absent where the panel stacks under the mockup', async ({ page }) => {
+      await gotoFresh(page)
+      await openWorkspaceTab(page, 'overview')
+      await expect(page.locator('#workspaceResizer')).toBeHidden()
+    })
   })
 })

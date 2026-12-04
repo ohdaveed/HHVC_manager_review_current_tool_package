@@ -36,6 +36,11 @@ import { onAfterRender, onBeforeRender, repaintPage } from '../mockup/page-rende
     window.ReviewUx.stateSync.renderPageChecksPanel(reviewFormPageKey ?? undefined)
     window.ReviewUx.stateSync.updateLocalStorageStatus()
     window.ReviewUx.workspace.updateDecisionQuickActions()
+    window.ReviewUx.workspace.renderReviewHistory(reviewFormPageKey ?? undefined)
+    // The picker prints each page's decision, so it is one more view of the
+    // review data this function exists to keep current. Optional: published by
+    // js/review/ui-controls.js, which this layer must survive without.
+    window.decoratePageSelect?.()
     document.dispatchEvent(new CustomEvent('hhvc:review-data-changed'))
   }
 
@@ -103,7 +108,23 @@ import { onAfterRender, onBeforeRender, repaintPage } from '../mockup/page-rende
         pendingPersist = true
         debouncedPersistAndRefresh()
       })
-      el.addEventListener('change', persistAndRefresh)
+      el.addEventListener('change', (event) => {
+        // A TRUSTED change with nothing pending is stale, and saving on it
+        // creates a review record for a page the reviewer only opened. The
+        // browser fires `change` when a typed-in field loses focus — even if
+        // a render has since replaced its value. So: type in a sidebar field,
+        // switch pages before blurring (the flush files the edit correctly),
+        // and the focus move that follows the render delivers a `change` for
+        // the OLD keystrokes, by which time the form holds the NEW page.
+        // Every real keystroke sets pendingPersist through `input` first, so
+        // a trusted change that finds it clear has nothing left to say.
+        //
+        // Synthetic changes are exempt and must stay so: the decision chips,
+        // the queue's sidebar sync and the reset controls all announce a
+        // programmatic write this way, with no `input` before it.
+        if (event.isTrusted && !pendingPersist) return
+        persistAndRefresh()
+      })
     }
 
     document.getElementById('tagToggle')?.addEventListener('change', () => {

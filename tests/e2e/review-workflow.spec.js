@@ -374,4 +374,67 @@ test.describe('manager review workflow', () => {
     expect(record.review_date).toBe(today)
     await expect(page.locator('#reviewDateInput')).toHaveValue(today)
   })
+
+  test('a send-back decision with no reason prompts for one without refusing it', async ({
+    page,
+  }) => {
+    await gotoFresh(page)
+    const prompt = page.locator('#reviewReasonPrompt')
+    await expect(prompt).toBeHidden()
+
+    await setDecision(page, 'Blocked')
+    await settleDebounce(page)
+
+    // Recorded, unlike the reviewer-name check, which refuses the decision.
+    expect((await readState(page)).pages.pestsTopic.decision).toBe('Blocked')
+    await expect(prompt).toBeVisible()
+    await expect(prompt).toContainText('needs a reason')
+    await expect(page.locator('#reviewNotes')).toBeFocused()
+    await expect(page.locator('#reviewNotes')).toHaveAttribute('aria-invalid', 'true')
+
+    // The gap is a property of the saved review, so it is still shown later.
+    await page.reload()
+    await page.waitForSelector('[data-sticky-action="toggle-workspace"]')
+    await expect(prompt).toBeVisible()
+
+    // Either free-text field answers it.
+    await page.fill('#reviewRisks', 'Waiting on the City Attorney')
+    await page.locator('#reviewRisks').blur()
+    await settleDebounce(page)
+    await expect(prompt).toBeHidden()
+    await expect(page.locator('#reviewNotes')).not.toHaveAttribute('aria-invalid', 'true')
+
+    await page.fill('#reviewRisks', '')
+    await page.locator('#reviewRisks').blur()
+    await setDecision(page, 'Approved')
+    await expect(prompt).toBeHidden()
+  })
+
+  test('the sidebar lists the open page review history, newest round first', async ({ page }) => {
+    await gotoFresh(page)
+    const history = page.locator('#reviewHistory')
+    await expect(history).toBeHidden()
+
+    await page.fill('#reviewNotes', 'First pass')
+    await setDecision(page, 'Revise and resubmit')
+    await settleDebounce(page)
+    await setDecision(page, 'Approved')
+    await settleDebounce(page)
+
+    await expect(history).toBeVisible()
+    const rounds = (await readState(page)).pages.pestsTopic.history
+    await expect(page.locator('#reviewHistorySummary')).toHaveText(
+      `Review history (${rounds.length} rounds)`
+    )
+    await page.click('#reviewHistorySummary')
+    const items = page.locator('.review-history-round')
+    await expect(items).toHaveCount(rounds.length)
+    await expect(items.first().locator('.review-history-decision')).toHaveText('Approved')
+    await expect(items.last().locator('.review-history-decision')).toHaveText('Revise and resubmit')
+    await expect(items.last()).toContainText('First pass')
+
+    // Another page has its own trail, and here it has none.
+    await selectPage(page, 'payFee')
+    await expect(history).toBeHidden()
+  })
 })

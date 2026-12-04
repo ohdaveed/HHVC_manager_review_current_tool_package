@@ -827,8 +827,44 @@
   font-weight: 700;
 }
 
-#reviewerInput[aria-invalid='true'] {
+#reviewerInput[aria-invalid='true'],
+#reviewNotes[aria-invalid='true'] {
   border-color: var(--legacy-danger-border);
+}
+
+/* The open page's review history, a collapsed reference list under the review
+   fields. Sized on the chrome type scale; the decision is bold text, never
+   colour alone, so a round reads the same in both colour schemes. */
+.review-history {
+  margin: var(--ds-space-2) 0 var(--ds-space-3);
+  font-size: var(--ds-text-label);
+  color: var(--text-secondary);
+}
+
+.review-history > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.review-history-list {
+  margin: var(--ds-space-2) 0 0;
+  padding-left: var(--ds-space-4);
+}
+
+.review-history-round {
+  margin-bottom: var(--ds-space-2);
+}
+
+.review-history-decision {
+  display: block;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.review-history-notes {
+  margin: var(--ds-space-1) 0 0;
+  overflow-wrap: anywhere;
 }
 
 .shortcuts-hint-button {

@@ -652,4 +652,16 @@ test.describe('regressions found in the second review round', () => {
     // "undefined | San Francisco" from an empty page object.
     expect(csv).not.toContain('undefined')
   })
+
+  test('Escape closes the add-page form and returns focus to its button', async ({ page }) => {
+    await gotoFresh(page)
+    await page.click('#addPageButton')
+    await expect(page.locator('#newPageTitle')).toBeFocused()
+
+    await page.keyboard.press('Escape')
+
+    await expect(page.locator('#pageAdminForm')).toBeHidden()
+    await expect(page.locator('#addPageButton')).toBeFocused()
+    await expect(page.locator('#addPageButton')).toHaveAttribute('aria-expanded', 'false')
+  })
 })

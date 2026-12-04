@@ -36,7 +36,7 @@ import { hasValidPageData } from '../core/utils.js'
     { keys: ['x'], description: 'Toggle selection for the current page' },
     { keys: ['s'], description: 'Select all visible queue pages' },
     { keys: ['Escape'], description: 'Clear the queue selection' },
-    { keys: ['/'], description: 'Focus the page picker' },
+    { keys: ['/'], description: 'Focus the page filter' },
     { keys: ['q'], description: 'Focus the review queue search box' },
     { keys: ['?'], description: 'Show or hide this shortcut list' },
   ]

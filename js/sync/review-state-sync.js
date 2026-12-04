@@ -921,6 +921,7 @@
     page.metaDescription = original.metaDescription
     page.seoTitleEdited = false
     page.metaDescriptionEdited = false
+    delete page.proposedSlug
     page.sections = JSON.parse(JSON.stringify(original.sections || []))
     for (const field of ['whatToKnow', 'spotlight', 'contact']) {
       if (original[field] === undefined) delete page[field]

@@ -133,4 +133,54 @@ test.describe('editor panel (search metadata)', () => {
     await expect(page.locator('#seoTitleReset')).toBeHidden()
     expect((await readState(page)).pages[key]?.seo_title).toBe(seoTitle)
   })
+
+  test('a proposed page URL is saved with the review and survives a reload', async ({ page }) => {
+    await gotoFresh(page)
+    await openSearchMetadata(page)
+    const authored = await page.evaluate(() => window.HHVC_PAGES.pestsTopic.slug)
+    await expect(page.locator('#urlInput')).toHaveValue(authored)
+    await expect(page.locator('#urlReset')).toBeHidden()
+
+    await page.fill('#urlInput', 'sf.gov/a-proposed-address')
+    await expect(page.locator('#browserUrl')).toHaveText('https://sf.gov/a-proposed-address')
+    await expect(page.locator('#seoPreviewUrl')).toHaveText('https://sf.gov/a-proposed-address')
+    await page.locator('#urlInput').blur()
+    await settleDebounce(page)
+    expect((await readState(page)).pages.pestsTopic.url_slug).toBe('sf.gov/a-proposed-address')
+    // The page's own slug is review-independent source data and is not edited.
+    expect(await page.evaluate(() => window.HHVC_PAGES.pestsTopic.slug)).toBe(authored)
+
+    await page.reload()
+    await page.waitForSelector('[data-sticky-action="toggle-workspace"]')
+    await expect(page.locator('#urlInput')).toHaveValue('sf.gov/a-proposed-address')
+    await expect(page.locator('#browserUrl')).toHaveText('https://sf.gov/a-proposed-address')
+
+    await page.click('#urlReset')
+    await settleDebounce(page)
+    await expect(page.locator('#urlInput')).toHaveValue(authored)
+    await expect(page.locator('#browserUrl')).toHaveText(`https://${authored}`)
+    expect((await readState(page)).pages.pestsTopic.url_slug).toBe(authored)
+  })
+
+  test('a page URL still in the debounce window is filed under the page it was typed on', async ({
+    page,
+  }) => {
+    await gotoFresh(page)
+    await openSearchMetadata(page)
+
+    // No blur and no settle: the switch has to flush it, under the OUTGOING key.
+    await page.fill('#urlInput', 'sf.gov/typed-then-switched')
+    await page.selectOption('#pageSelect', 'payFee')
+    const paySlug = await page.evaluate(() => window.HHVC_PAGES.payFee.slug)
+    await expect(page.locator('#browserUrl')).toHaveText(`https://${paySlug}`)
+    await settleDebounce(page)
+
+    const state = await readState(page)
+    expect(state.pages.pestsTopic.url_slug).toBe('sf.gov/typed-then-switched')
+    // The render moves focus off the field, and the browser answers with a
+    // `change` for the old keystrokes. That must not create a record for the
+    // page that merely opened.
+    expect(state.pages.payFee).toBeUndefined()
+    await expect(page.locator('#urlInput')).toHaveValue(paySlug)
+  })
 })

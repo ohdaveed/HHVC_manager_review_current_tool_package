@@ -1,9 +1,10 @@
 // General UI chrome: toasts, sidebar collapse/scroll persistence, the page
-// picker dropdown, and the review checklist. Depends on js/core/state.js
-// (escapeHtml, pageOrder, currentPageKey).
+// picker dropdown with its filter and per-page decision labels, and the review
+// checklist. Depends on js/core/state.js (pageOrder, pageData, currentPageKey)
+// and js/core/utils.js (escapeHtml, DECISION_UNDECIDED).
 
 import { currentPageKey, pageData, pageOrder } from '../core/state.js'
-import { escapeHtml } from '../core/utils.js'
+import { DECISION_UNDECIDED, escapeHtml } from '../core/utils.js'
 /**
  * Show a transient toast, optionally with one action button.
  *
@@ -210,20 +211,37 @@ function buildPageSelect() {
     'Campaign',
     'Information',
   ]
-  const groups = Object.fromEntries(groupTypes.map((type) => [type, []]))
+  // A Map, not an object literal: its keys are page types read out of page
+  // data, and a Map has no prototype for one of them to collide with.
+  const groups = new Map(groupTypes.map((type) => [type, []]))
   // Array order decides optgroup order, so the fallback list above is ordered
-  // to match. Anything not in the list lands in Information, which is where
-  // authored `Agency` and `Report` pages have always gone.
+  // to match. A page with NO type lands in Information.
+  //
+  // A page whose type is real but outside the list gets an optgroup of its
+  // own, appended in first-seen order. Those used to land in Information too,
+  // which filed the Agency page, the About us page and the Report under a
+  // heading naming a different Karl content type — in a picker whose whole
+  // grouping exists to say which type a page is. The add-page form stays
+  // limited to the listed five; that is a rule about what a reviewer may
+  // CREATE, and says nothing about how an authored page is labelled.
   const fallbackType = groupTypes.includes('Information')
     ? 'Information'
     : groupTypes[groupTypes.length - 1]
-  const labelPrefixPattern = new RegExp(`^(${groupTypes.join('|')}):\\s*`)
-  pageOrder.forEach(([key, label]) => {
-    const pageType = pageData[key]?.type || ''
-    const type = Object.prototype.hasOwnProperty.call(groups, pageType) ? pageType : fallbackType
-    groups[type].push([key, label.replace(labelPrefixPattern, '')])
+  pageOrder.forEach(([key]) => {
+    const pageType = pageData[key]?.type
+    if (pageType && !groups.has(pageType)) groups.set(pageType, [])
   })
-  select.innerHTML = Object.entries(groups)
+  // Page types are plain words today; escaping them keeps a future type
+  // containing a regex metacharacter from silently changing what is stripped.
+  const typeAlternatives = [...groups.keys()]
+    .map((type) => type.replace(/[^A-Za-z0-9 ]/g, '\\$&'))
+    .join('|')
+  const labelPrefixPattern = new RegExp('^(' + typeAlternatives + '):\\s*')
+  pageOrder.forEach(([key, label]) => {
+    const type = pageData[key]?.type || fallbackType
+    groups.get(type).push([key, label.replace(labelPrefixPattern, '')])
+  })
+  select.innerHTML = [...groups.entries()]
     .map(
       ([type, items]) =>
         '<optgroup label="' +
@@ -239,11 +257,125 @@ function buildPageSelect() {
            js/core/page-registry-data.js additionally constrains an added key to a
            bare identifier; this is the braces to that belt. */
         items
-          .map(([k, l]) => '<option value="' + escapeHtml(k) + '">' + escapeHtml(l) + '</option>')
+          .map(
+            ([k, l]) =>
+              // data-label keeps the bare menu label, so decoratePageSelect()
+              // can re-derive the visible text without parsing a decision
+              // suffix back off it.
+              '<option value="' +
+              escapeHtml(k) +
+              '" data-label="' +
+              escapeHtml(l) +
+              '">' +
+              escapeHtml(l) +
+              '</option>'
+          )
           .join('') +
         '</optgroup>'
     )
     .join('')
+  // A rebuild drops the selection; put it back on the open page before
+  // decorating, because the decoration never hides the selected option and
+  // would otherwise protect whichever option happened to come first.
+  if (currentPageKey && pageData[currentPageKey]) select.value = currentPageKey
+  decoratePageSelect()
+}
+
+/**
+ * Refresh the picker's per-page decision labels and apply the filter box.
+ *
+ * Two jobs in one pass because they share the loop and must agree: a filter
+ * that matches on "blocked" has to see the same decision the label prints.
+ *
+ * Options are updated IN PLACE rather than rebuilt. `getCurrentKey()` — the
+ * tool's answer to "which page is open" — is `#pageSelect.value`, so a rebuild
+ * that dropped or changed the selected option mid-session would misfile the
+ * next review write under another page. For the same reason the selected
+ * option is never hidden, whatever the filter says.
+ *
+ * A non-matching option is both `hidden` and `disabled`: `hidden` removes it
+ * from the list in Chromium and Firefox, and `disabled` is what keeps arrow
+ * keys from landing on it in a browser that ignores `hidden` on `<option>`.
+ *
+ * The decision comes from `window.reviewState`, optional-chained like every
+ * other reach from this core module into the review layer: without the store
+ * the picker simply shows bare titles. `Needs review` adds no suffix — it is
+ * the default every page starts in, and labelling all 34 with it would bury
+ * the pages that have actually been decided.
+ */
+function decoratePageSelect() {
+  const select = document.getElementById('pageSelect')
+  if (!select) return
+  const savedPages = window.reviewState?.read?.().pages || {}
+  const query = (document.getElementById('pageFilterInput')?.value || '').trim().toLowerCase()
+  let shown = 0
+  // Matches other than the open page: what Enter can actually take you to.
+  let openable = 0
+  for (const option of select.options) {
+    const label = option.dataset.label ?? option.textContent
+    const decision = savedPages[option.value]?.decision
+    const decided = decision && decision !== DECISION_UNDECIDED ? decision : ''
+    const text = decided ? `${label} \u2014 ${decided}` : label
+    if (option.textContent !== text) option.textContent = text
+    const haystack = [label, option.value, option.parentElement?.label, decided || DECISION_UNDECIDED]
+      .join(' ')
+      .toLowerCase()
+    const matches = !query || haystack.includes(query)
+    const visible = matches || option.selected
+    option.hidden = !visible
+    option.disabled = !visible
+    if (matches) shown += 1
+    if (matches && !option.selected) openable += 1
+  }
+  for (const group of select.querySelectorAll('optgroup')) {
+    group.hidden = [...group.children].every((option) => option.hidden)
+  }
+  const status = document.getElementById('pageFilterStatus')
+  if (status) {
+    const text = query
+      ? `${shown} of ${select.options.length} pages match` +
+        (openable ? '. Press Enter to open the first.' : '.')
+      : ''
+    if (status.textContent !== text) status.textContent = text
+    status.hidden = !text
+  }
+}
+
+/**
+ * Wire the filter box above the page picker.
+ *
+ * Enter opens the first match, so filtering is a complete keyboard path:
+ * `/`, type, Enter. It goes through the picker's own `change` event rather
+ * than calling renderPage, so it takes exactly the route a mouse selection
+ * takes — including the pre-navigation flush of unsaved sidebar edits.
+ * Escape clears the filter; a second Escape is left to the browser.
+ */
+function initPageFilter() {
+  const input = document.getElementById('pageFilterInput')
+  const select = document.getElementById('pageSelect')
+  if (!input || !select || input.dataset.bound === 'true') return
+  input.dataset.bound = 'true'
+  input.addEventListener('input', decoratePageSelect)
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && input.value) {
+      event.preventDefault()
+      input.value = ''
+      decoratePageSelect()
+      return
+    }
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    const query = input.value.trim()
+    if (!query) return
+    // Skips the selected option: it stays listed whether or not it matches,
+    // and "open the page that is already open" is not what Enter promises.
+    const first = [...select.options].find((option) => !option.hidden && !option.selected)
+    if (!first) return
+    select.value = first.value
+    input.value = ''
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    decoratePageSelect()
+  })
 }
 function initChecklist() {
   document.querySelectorAll('.checklist .check').forEach((el, i) => {
@@ -308,11 +440,17 @@ window.setSidebarCollapsed = setSidebarCollapsed
 window.initSidebarPrefs = initSidebarPrefs
 window.showToast = showToast
 window.buildPageSelect = buildPageSelect
+// Called optionally from js/review/ux-improvements.js's refreshUx(), so a
+// decision made anywhere — sidebar, queue, import, sync — reaches the picker's
+// labels through the one refresh every such path already ends in.
+window.decoratePageSelect = decoratePageSelect
 
 export {
   applyChecklistState,
   buildPageSelect,
+  decoratePageSelect,
   initChecklist,
+  initPageFilter,
   initSidebarPrefs,
   restoreSidebarScroll,
   saveSidebarScroll,
